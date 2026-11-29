@@ -6,7 +6,7 @@ iAgent brings [ai.iagent.dev](https://ai.iagent.dev/) to Android. Open the workb
 
 ## Install
 
-Open a successful **iAgent Android** run and download **iAgent-Android-APKs**. Unzip the artifact and install the APK for your device. Most phones and Apple Silicon emulators use `arm64-v8a`. Intel Android emulators typically use `x86_64`. Android 8.0 or later is required.
+Open a successful **iAgent Android** run and download **iAgent-Android-APKs**. Unzip the artifact and install the universal APK. It supports ARM64 phones and x86_64 Android emulators running Android 8.0 or later.
 
 ## Workbench
 

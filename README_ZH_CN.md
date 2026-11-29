@@ -6,7 +6,7 @@ iAgent 是 [ai.iagent.dev](https://ai.iagent.dev/) 的安卓客户端。打开 A
 
 ## 安装
 
-打开一次成功的 **iAgent Android** 构建，下载 **iAgent-Android-APKs**，解压并安装对应 APK。多数安卓手机和 Apple Silicon 模拟器使用 `arm64-v8a`，Intel 模拟器通常使用 `x86_64`。系统需为 Android 8.0 或更新版本。
+打开一次成功的 **iAgent Android** 构建，下载 **iAgent-Android-APKs**，解压后安装通用 APK。支持运行 Android 8.0 或更新版本的 ARM64 手机和 x86_64 模拟器。
 
 ## 工作台
 
