@@ -52,7 +52,7 @@ jobs:
       - name: Run unit tests
         run: ./gradlew :app:testGithubDebugUnitTest :mediagen:testDebugUnitTest --console=plain
 
-      - name: Build signed APKs
+      - name: Build signed universal APK
         env:
           IAGENT_SIGNING_KEY_BASE64: ${{ secrets.IAGENT_SIGNING_KEY_BASE64 }}
           IAGENT_SIGNING_PASSWORD: ${{ secrets.IAGENT_SIGNING_PASSWORD }}
@@ -66,19 +66,25 @@ jobs:
           trap 'rm -f "$IAGENT_SIGNING_STORE_FILE"' EXIT
           printf '%s' "$IAGENT_SIGNING_KEY_BASE64" | base64 --decode > "$IAGENT_SIGNING_STORE_FILE"
           unset IAGENT_SIGNING_KEY_BASE64
-          ./gradlew :app:assembleGithubRelease -PiagentSplitOnly --no-configuration-cache --console=plain
+          ./gradlew :app:assembleGithubRelease --no-configuration-cache --console=plain
 
-      - name: Verify and collect APKs
+      - name: Verify and collect universal APK
         run: |
+          set -euo pipefail
           apk_dir=app/build/outputs/apk/github/release
-          version="$(jq -er '.elements[0].versionName' "$apk_dir/output-metadata.json")"
+          metadata="$(jq -cer '.elements | select(length == 1) | .[0] | select((.filters | length) == 0)' "$apk_dir/output-metadata.json")"
+          version="$(jq -er '.versionName' <<< "$metadata")"
+          filename="$(jq -er '.outputFile' <<< "$metadata")"
+          apk="$apk_dir/$filename"
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify "$apk"
+          abis="$("$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$apk" | awk '/^native-code:/ {for (i = 2; i <= NF; i++) print $i}' | LC_ALL=C sort)"
+          expected_abis="$(printf '%s\n' "'arm64-v8a'" "'x86_64'")"
+          if [ "$abis" != "$expected_abis" ]; then
+            echo "::error::The universal APK must contain ARM64 and x86_64 native libraries."
+            exit 1
+          fi
           mkdir -p dist/apks
-          for abi in arm64-v8a x86_64; do
-            filename="$(jq -er --arg abi "$abi" '.elements[] | select(any(.filters[]; .value == $abi)) | .outputFile' "$apk_dir/output-metadata.json")"
-            apk="$apk_dir/$filename"
-            "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify "$apk"
-            cp "$apk" "dist/apks/iAgent-$version-$abi.apk"
-          done
+          cp "$apk" "dist/apks/iAgent-$version-universal.apk"
           cd dist/apks
           sha256sum ./*.apk > SHA256SUMS
 

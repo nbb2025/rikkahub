@@ -54,7 +54,7 @@ adb shell am instrument -w \
 
 ## 打包和签名
 
-GitHub Actions 在 `master` 有新提交时构建，也可在 Actions 里手动运行 **iAgent Android**。测试通过后，构建启用 R8 和资源裁剪，输出分架构 APK 和 SHA-256 校验文件。下载入口见 [Actions](https://github.com/nbb2025/rikkahub/actions/workflows/android.yml)。
+GitHub Actions 在 `master` 有新提交时构建，也可在 Actions 里手动运行 **iAgent Android**。测试通过后，构建启用 R8 和资源裁剪，输出一个包含 ARM64 与 x86_64 的通用 APK 以及 SHA-256 校验文件。下载入口见 [Actions](https://github.com/nbb2025/rikkahub/actions/workflows/android.yml)。
 
 | Actions Secret | 内容 |
 | --- | --- |
@@ -64,5 +64,5 @@ GitHub Actions 在 `master` 有新提交时构建，也可在 Actions 里手动�
 本地可以设置 `IAGENT_SIGNING_STORE_FILE` 和 `IAGENT_SIGNING_PASSWORD` 后执行以下命令。签名库应保存在仓库之外。
 
 ```sh
-./gradlew :app:assembleGithubRelease -PiagentSplitOnly --no-configuration-cache
+./gradlew :app:assembleGithubRelease --no-configuration-cache
 ```

@@ -11,7 +11,7 @@ plugins {
     alias(libs.plugins.baselineprofile)
 }
 
-val buildUniversalApk = !providers.gradleProperty("iagentSplitOnly").isPresent
+val buildSplitApks = providers.gradleProperty("iagentSplitOnly").isPresent
 val buildingAppBundle = gradle.startParameter.taskNames.any { it.contains("bundle", ignoreCase = true) }
 val signingStoreFile = providers.environmentVariable("IAGENT_SIGNING_STORE_FILE")
 val signingPassword = providers.environmentVariable("IAGENT_SIGNING_PASSWORD")
@@ -35,16 +35,15 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
-            if (buildUniversalApk || buildingAppBundle) abiFilters += listOf("arm64-v8a", "x86_64")
+            if (!buildSplitApks || buildingAppBundle) abiFilters += listOf("arm64-v8a", "x86_64")
         }
     }
 
     splits {
         abi {
-            isEnable = !buildingAppBundle
+            isEnable = buildSplitApks && !buildingAppBundle
             reset()
             include("arm64-v8a", "x86_64")
-            isUniversalApk = buildUniversalApk
         }
     }
 
