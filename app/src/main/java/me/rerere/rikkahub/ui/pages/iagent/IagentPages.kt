@@ -68,7 +68,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import me.rerere.hugeicons.HugeIcons
@@ -222,25 +225,30 @@ private fun LoginHeader() {
 }
 
 @Composable
-internal fun IagentAccountPage(onSignIn: () -> Unit, onRecharge: () -> Unit) {
+internal fun IagentAccountPage(onSignIn: () -> Unit) {
     val account = koinInject<IagentAccount>()
     val models = koinInject<IagentModels>()
     val user by account.user.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val nav = LocalNavController.current
     val scope = rememberCoroutineScope()
+    val openWebsiteRecharge = { context.openUrl("$IAGENT_ORIGIN/app/billing#recharge") }
     var working by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     var updated by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val owner = user?.id
-    LaunchedEffect(owner) {
+    LaunchedEffect(owner, lifecycle) {
         if (owner == null) return@LaunchedEffect
-        try {
-            account.refreshProfile(owner)
-        } catch (caught: CancellationException) {
-            throw caught
-        } catch (_: Exception) {
-            // The account page is also accessible with the previously loaded session.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            try {
+                account.refreshProfile(owner)
+            } catch (caught: CancellationException) {
+                throw caught
+            } catch (_: Exception) {
+                // Keep displaying the previously loaded session when a refresh fails.
+            }
         }
     }
     val colors = MaterialTheme.colorScheme
@@ -289,7 +297,7 @@ internal fun IagentAccountPage(onSignIn: () -> Unit, onRecharge: () -> Unit) {
                             Text(stringResource(R.string.iagent_account_balance_note), style = type.labelMedium)
                             Text(NumberFormat.getCurrencyInstance(java.util.Locale.US).format(it), style = type.headlineMedium)
                         }
-                        FilledTonalButton(onClick = if (owner == null) onSignIn else onRecharge) {
+                        FilledTonalButton(onClick = if (owner == null) onSignIn else openWebsiteRecharge) {
                             Text(stringResource(if (owner == null) R.string.iagent_sign_in else R.string.iagent_recharge))
                         }
                     }
@@ -338,7 +346,7 @@ internal fun IagentAccountPage(onSignIn: () -> Unit, onRecharge: () -> Unit) {
                     AccountAction(
                         title = stringResource(R.string.iagent_recharge),
                         icon = HugeIcons.ArrowRight01,
-                        onClick = onRecharge,
+                        onClick = openWebsiteRecharge,
                     )
                 }
                 AccountAction(

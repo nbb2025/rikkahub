@@ -10,7 +10,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.math.BigDecimal
 import kotlin.uuid.Uuid
 
 class IagentLaunchPolicyTest {
@@ -80,37 +79,5 @@ class IagentLaunchPolicyTest {
         )
         val groups = listOf(1L to "Group 2", 4L to "A", 3L to "B", 5L to "Group 11")
         assertEquals(listOf(3L, 4L, 5L, 1L), catalog.orderGroups(groups, { it.first }, { it.second }).map { it.first })
-    }
-
-    @Test
-    fun computesRechargeQuoteAndValidatesActualChannelLimits() {
-        val limit = IagentPaymentLimit(minimum = 10.0, maximum = 120.0, feeRate = 0.0)
-        val option = IagentPaymentOption("alipay", "Alipay", limit)
-        val config = IagentCheckout(
-            IagentCheckoutLimits(
-                methods = mapOf("alipay" to limit),
-                minimum = 10.0,
-                maximum = 200.0,
-                multiplier = 0.2,
-                feeRate = 0.35,
-                promotionTiers = listOf(IagentRechargeTier(100.0, 5.0)),
-            ),
-            presets = listOf(100.0),
-            options = listOf(option),
-        )
-        val bonus = config.quote(BigDecimal("100.01"), option)!!
-        assertEquals(BigDecimal("100.37"), bonus.paid)
-        assertEquals(BigDecimal("21.00"), bonus.credit)
-        val discount = config.copy(limits = config.limits.copy(promotionMode = "discount"))
-            .quote(BigDecimal("100.00"), option)!!
-        assertEquals(BigDecimal("95.34"), discount.paid)
-        assertEquals(BigDecimal("20.00"), discount.credit)
-        assertNull(config.quote(BigDecimal("130"), option))
-        assertNull(config.quote(BigDecimal("10.001"), option))
-        assertNull(IagentPaymentOrder(payUrl = "http://pay.example").paymentUrl)
-        assertEquals(
-            "https://ai.iagent.dev/payment/result",
-            IagentPaymentOrder(payUrl = "/payment/result").paymentUrl.toString()
-        )
     }
 }
