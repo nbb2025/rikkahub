@@ -232,6 +232,9 @@ class IagentAccount internal constructor(
     internal suspend fun catalogUserRates(owner: Long): Map<Long, Double> =
         decode<Map<Long, Double>?>(authenticated(owner, "/api/v1/groups/rates")).orEmpty()
 
+    internal suspend fun siteBilling(): IagentSiteBilling =
+        decode<IagentSiteConfig>(request("/site-api/config", envelope = false)).billing
+
     internal suspend fun groups(owner: Long, maxAgeMillis: Long = 0): List<IagentGroup> = groupLock.withLock {
         requireSession(owner)
         val cached = groupSnapshot

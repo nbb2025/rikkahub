@@ -1,11 +1,8 @@
 package me.rerere.rikkahub.ui
 
-import android.app.Activity
-import android.app.Instrumentation
-import android.content.Intent
 import android.graphics.Bitmap
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -39,7 +36,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
-import org.junit.Assert.assertEquals
+import okio.Buffer
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -49,7 +46,7 @@ import org.koin.core.context.GlobalContext
 import org.koin.dsl.module
 import java.io.File
 import java.util.Locale
-import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.uuid.Uuid
 
 @RunWith(AndroidJUnit4::class)
@@ -89,15 +86,6 @@ class IagentWorkbenchTest {
             ))
             session
         }
-        val rechargeUrls = CopyOnWriteArrayList<String>()
-        val rechargeMonitor = object : Instrumentation.ActivityMonitor() {
-            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
-                if (intent.action != Intent.ACTION_VIEW || intent.data?.host != "ai.iagent.dev") return null
-                rechargeUrls.add(intent.dataString.orEmpty())
-                return Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null)
-            }
-        }
-        instrumentation.addMonitor(rechargeMonitor)
         try {
             ActivityScenario.launch(RouteActivity::class.java).use {
                 visible("Sign in to chat")
@@ -119,19 +107,21 @@ class IagentWorkbenchTest {
                 visible("https://api.deepseek.com/v1")
                 compose.onNodeWithContentDescription("Back").performClick()
                 compose.onNodeWithContentDescription("Back").performClick()
-                val rechargeUrl = "https://ai.iagent.dev/app/billing#recharge"
-                compose.onNodeWithText("Recharge on website").performClick()
-                assertEquals(listOf(rechargeUrl), rechargeUrls.toList())
-                visible("Guest")
-                compose.onNodeWithText("Sign in to iAgent").performClick()
+                compose.onNodeWithText("Recharge balance").performClick()
                 visible("Sign in to iAgent")
                 capture("login")
                 compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("preview@iagent.example")
                 compose.onAllNodes(hasSetTextAction())[1].performTextReplacement("preview-only")
                 compose.onNodeWithText("Sign in to iAgent").performClick()
-                visible("preview@iagent.example")
-                compose.onNodeWithText("Recharge on website").performClick()
-                assertEquals(listOf(rechargeUrl, rechargeUrl), rechargeUrls.toList())
+                visible("Recharge amount")
+                compose.onNodeWithText("100.00", substring = true).performClick()
+                visible("Estimated payment")
+                capture("billing")
+                compose.onNodeWithText("Continue to payment").performClick()
+                visible("Payment QR code")
+                visible("Credited")
+                compose.onNodeWithContentDescription("Back").performClick()
+                visible("iAgent account")
                 verifyModelCatalog()
                 compose.onNodeWithText("Chat").performClick()
                 visible("What’s on your mind?")
@@ -171,7 +161,6 @@ class IagentWorkbenchTest {
                 compose.onAllNodesWithText("Dunes at first light").assertCountEquals(0)
             }
         } finally {
-            instrumentation.removeMonitor(rechargeMonitor)
             runBlocking {
                 account.logout()
                 repo.deleteSession(session.id)
@@ -245,48 +234,66 @@ class IagentWorkbenchTest {
     }
 
     private fun fixtureClient(): OkHttpClient {
+        val checks = AtomicInteger()
         return OkHttpClient.Builder().addInterceptor { chain ->
-            val request = chain.request()
-            val json = when (request.url.encodedPath) {
-                "/api/v1/auth/login" -> """
+        val request = chain.request()
+        val json = when (request.url.encodedPath) {
+            "/api/v1/auth/login" -> """
                 {"code":0,"data":{"access_token":"fixture","refresh_token":"fixture-refresh","expires_in":86400,
                 "user":{"id":8021,"email":"preview@iagent.example","balance":24.1}}}
-                """.trimIndent()
-                "/api/v1/auth/logout" -> """{"code":0,"data":{}}"""
-                "/api/v1/auth/me" -> """{"code":0,"data":{"id":8021,"email":"preview@iagent.example","balance":24.1}}"""
-                "/api/v1/groups/available" -> """
+            """.trimIndent()
+            "/api/v1/auth/logout" -> """{"code":0,"data":{}}"""
+            "/api/v1/auth/me" -> """{"code":0,"data":{"id":8021,"email":"preview@iagent.example","balance":24.1}}"""
+            "/api/v1/groups/available" -> """
                 {"code":0,"data":[{"id":4,"name":"OpenAI Workspace","platform":"openai","status":"active","rate_multiplier":0.5},
                     {"id":7,"name":"OpenAI Alternate","platform":"openai","status":"active","rate_multiplier":1.1},
                 {"id":42,"name":"Wan · Bailian","platform":"bailian","status":"active"}]}
-                """.trimIndent()
+            """.trimIndent()
                 "/api/v1/groups/rates" -> """{"code":0,"data":{"7":1.5}}"""
-                "/site-api/models" -> """
+            "/site-api/models" -> """
                 {"group_order":[42,4,7],"group_pricing":[{"id":42,"rate_multiplier":1.3}],"price_unit":"USD/token","models":[
                 {"id":"gpt-6.1-sol","name":"GPT-6.1 Sol","platform":"openai","group_id":4,"group_name":"OpenAI Workspace","default_pricing":{"found":true,"input_price":0.00001,"output_price":0.00004}},
                 {"id":"gpt-6.1-sol","name":"GPT-6.1 Sol","platform":"openai","group_id":7,"group_name":"OpenAI Alternate","default_pricing":{"found":true,"input_price":0.00001,"output_price":0.00004}},
                 {"id":"gpt-image-2","name":"GPT Image 2","platform":"openai","group_id":4,"group_name":"OpenAI Workspace"},
                 {"id":"codex-auto-review","name":"Codex Auto Review","platform":"openai","group_id":4,"group_name":"OpenAI Workspace"},
                 {"id":"wan3.0-video","name":"Wan 3.0","platform":"bailian","group_id":42,"group_name":"Wan · Bailian"}]}
-                """.trimIndent()
-                "/site-api/channels" -> "[]"
-                "/api/v1/model-plaza" -> """
+            """.trimIndent()
+            "/site-api/channels" -> "[]"
+            "/api/v1/model-plaza" -> """
                 {"code":0,"data":{"groups":[{"id":4,"rate_multiplier":0.8,"user_rate_multiplier":0.5,"models":[
                 {"name":"gpt-6.1-sol","platform":"openai","pricing":{"billing_mode":"token","input_price":0.00001,"output_price":0.00004}}]}]}}
-                """.trimIndent()
-                "/api/v1/usage/model-request-metrics" -> {
-                    check(request.header("Authorization") == "Bearer fixture")
-                    """
+            """.trimIndent()
+            "/api/v1/usage/model-request-metrics" -> {
+                check(request.header("Authorization") == "Bearer fixture")
+                """
                 {"code":0,"data":{"window_start":"2026-11-22T18:00:00Z","window_end":"2026-11-23T18:00:00Z","bucket_seconds":3600,
                 "groups":[{"group_id":4,"success_rate":0.9,"buckets":[{"index":22,"state":"success"}]},
                 {"group_id":7,"success_rate":0.5,"buckets":[{"index":22,"state":"failure"},{"index":23,"state":"success"}]}],
                 "items":[{"group_id":4,"model":"GPT-6.1-SOL","success_rate":0.8,"avg_latency_ms":750,
                 "stream_output_tokens_per_second":42.5,"buckets":[{"index":23,"state":"mixed"}]}]}}
-                    """.trimIndent()
-                }
-                else -> error("Unexpected request ${request.url.encodedPath}")
+                """.trimIndent()
             }
-            Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
-                .code(200).message("OK").body(json.toResponseBody("application/json".toMediaType())).build()
+            "/site-api/config" -> """{"billing":{"amounts":[50,100],"methods":[{"id":"alipay","label":"Alipay","enabled":true}]}}"""
+            "/api/v1/payment/config" -> """{"code":0,"data":{"min_amount":1,"max_amount":1000,"enabled":true}}"""
+            "/api/v1/payment/checkout-info" -> """{"code":0,"data":{"methods":{"alipay":{"currency":"CNY","single_min":1,"single_max":1000}}}}"""
+            "/api/v1/payment/orders/my" -> """{"code":0,"data":{"items":[]}}"""
+            "/api/v1/payment/orders" -> {
+                val body = Buffer()
+                request.body!!.writeTo(body)
+                val payload = org.json.JSONObject(body.readUtf8())
+                check(payload.getInt("amount") == 100 && payload.getString("payment_source") == "hosted_redirect")
+                check(payload.getString("payment_type") == "alipay" && payload.getBoolean("is_mobile"))
+                check(!payload.has("return_url")) { "Expected the gateway's configured return URL" }
+                """{"code":0,"data":{"order_id":101,"status":"PENDING","payment_type":"alipay","qr_code":"https://qa.example/pay","out_trade_no":"TEST101","pay_amount":100}}"""
+            }
+            "/api/v1/payment/orders/101" -> {
+                val status = if (checks.incrementAndGet() >= 2) "COMPLETED" else "PENDING"
+                """{"code":0,"data":{"id":101,"status":"$status","out_trade_no":"TEST101","pay_amount":100}}"""
+            }
+            else -> error("Unexpected request ${request.url.encodedPath}")
+        }
+        Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+            .code(200).message("OK").body(json.toResponseBody("application/json".toMediaType())).build()
         }.build()
     }
 }

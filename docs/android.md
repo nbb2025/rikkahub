@@ -22,7 +22,7 @@ pnpm --dir web-ui install --frozen-lockfile
 | 模型与分组 | 公开目录读取 `/site-api/models?include_group_pricing=1`。登录后再读取 `/api/v1/groups/available`，iAgent 模型按账号的分组权限显示。 |
 | 排序与过滤 | 延用目录返回的 `group_order` 和 `sort_rules`。同优先级或缺少规则时使用名称的自然降序。聊天模型列表会排除 Auto Review。 |
 | 创作 | 根据模型协议加载图片、视频、音频和首尾帧等参考选项。任务和本地作品由创作仓库管理。 |
-| 充值 | 在「账号」中点「网页充值」。浏览器打开 [官网充值区](https://ai.iagent.dev/app/billing#recharge)，由网页处理支付和订单。回到 App 时刷新余额。 |
+| 充值 | 在 App 创建订单并打开支付链接或二维码。支付渠道处理回跳，App 按订单刷新到账状态。充值页也提供「网页充值」入口。 |
 | 扩展 | 助手、会话分支、MCP、Skills 和工作区沿用 RikkaHub 的引擎。 |
 
 模型广场默认显示计入分组倍率的美元价格，可切换到基础价。登录后从 `/api/v1/groups/rates` 读取账号专属倍率，优先使用 `/api/v1/model-plaza` 的有效价格。该接口关闭或暂时不可用时，使用 `/site-api/channels` 的渠道价、分组媒体单价及官方基础价作为参考。Token 价按每百万 Token 显示，媒体按模型对应的张、秒、视频或请求计费。计费结果以实际账单为准。
@@ -49,7 +49,7 @@ adb shell am instrument -w \
   dev.iagent.app.debug.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-工作台测试使用模拟账号、分组定价和请求监控数据，并拦截浏览器跳转来核对充值地址。请在单独的测试模拟器运行，它会写入测试会话和草稿。增加 `-e publicSkills true` 可以额外验证 Skills.sh 搜索及 GitHub 导入。
+工作台测试使用模拟账号、分组定价、请求监控和充值数据。请在单独的测试模拟器运行，它会写入测试会话和草稿。增加 `-e publicSkills true` 可以额外验证 Skills.sh 搜索及 GitHub 导入。
 分组生命周期测试模拟上架、下线、恢复、重复请求和创建响应丢失。
 
 ## 打包和签名

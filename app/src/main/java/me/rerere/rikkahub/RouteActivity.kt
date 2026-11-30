@@ -121,6 +121,7 @@ import me.rerere.rikkahub.ui.pages.log.LogPage
 import me.rerere.rikkahub.ui.pages.mediacreation.MediaCreationPage
 import me.rerere.rikkahub.ui.pages.mediacreation.MediaCreationSessionsPage
 import me.rerere.rikkahub.ui.pages.iagent.IagentAccountPage
+import me.rerere.rikkahub.ui.pages.iagent.IagentBillingPage
 import me.rerere.rikkahub.ui.pages.iagent.IagentCatalogPage
 import me.rerere.rikkahub.ui.pages.iagent.IagentDestination
 import me.rerere.rikkahub.ui.pages.iagent.IagentGuestPage
@@ -314,6 +315,7 @@ class RouteActivity : ComponentActivity() {
         val models = koinInject<IagentModels>()
         val owner = user?.id
         var resume by rememberSaveable { mutableStateOf(IagentDestination.CHAT) }
+        var recharge by rememberSaveable { mutableStateOf(false) }
         var starter by rememberSaveable { mutableStateOf("") }
         LaunchedEffect(owner) {
             if (owner == null) return@LaunchedEffect
@@ -332,9 +334,11 @@ class RouteActivity : ComponentActivity() {
         }
         androidx.compose.runtime.key(owner) {
             val initial = remember { if (owner == null) IagentDestination.CHAT else resume }
+            val openRecharge = remember { owner != null && recharge }
             val prompt = remember { if (owner == null) "" else starter }
-            AppRoutes(owner, initial, prompt) { next, text ->
+            AppRoutes(owner, initial, openRecharge, prompt) { next, billing, text ->
                 resume = next
+                recharge = billing
                 starter = text
             }
         }
@@ -345,8 +349,9 @@ class RouteActivity : ComponentActivity() {
     private fun AppRoutes(
         owner: Long?,
         startDestination: IagentDestination,
+        openRecharge: Boolean,
         starter: String,
-        onRequestLogin: (IagentDestination, String) -> Unit,
+        onRequestLogin: (IagentDestination, Boolean, String) -> Unit,
     ) {
         val toastState = rememberToasterState()
         val settings by settingsStore.settingsFlow.collectAsStateWithLifecycle()
@@ -379,7 +384,7 @@ class RouteActivity : ComponentActivity() {
             )
         }
 
-        val initialStack = remember(startScreen, startDestination) {
+        val initialStack = remember(startScreen, startDestination, openRecharge) {
             buildList {
                 add(startScreen)
                 when (startDestination) {
@@ -387,11 +392,12 @@ class RouteActivity : ComponentActivity() {
                     IagentDestination.STUDIO -> add(Screen.IagentStudio)
                     IagentDestination.ACCOUNT -> add(Screen.IagentAccount)
                 }
+                if (openRecharge) add(Screen.IagentBilling)
             }.toTypedArray()
         }
         val backStack = rememberNavBackStack(*initialStack)
-        fun signIn(destination: IagentDestination, prompt: String = "") {
-            onRequestLogin(destination, prompt)
+        fun signIn(destination: IagentDestination, billing: Boolean = false, prompt: String = "") {
+            onRequestLogin(destination, billing, prompt)
             if (backStack.lastOrNull() != Screen.IagentLogin) backStack.add(Screen.IagentLogin)
         }
         DisposableEffect(backStack) {
@@ -551,7 +557,13 @@ class RouteActivity : ComponentActivity() {
                             }
 
                             entry<Screen.IagentAccount> {
-                                IagentAccountPage(onSignIn = { signIn(IagentDestination.ACCOUNT) })
+                                IagentAccountPage(
+                                    onSignIn = { signIn(IagentDestination.ACCOUNT) },
+                                    onRecharge = {
+                                        if (owner == null) signIn(IagentDestination.ACCOUNT, billing = true)
+                                        else backStack.add(Screen.IagentBilling)
+                                    },
+                                )
                             }
 
                             entry<Screen.IagentLogin> {
@@ -559,11 +571,7 @@ class RouteActivity : ComponentActivity() {
                             }
 
                             entry<Screen.IagentBilling> {
-                                LaunchedEffect(Unit) {
-                                    if (backStack.lastOrNull() == Screen.IagentBilling && backStack.size > 1) {
-                                        backStack.removeLastOrNull()
-                                    }
-                                }
+                                if (owner != null) IagentBillingPage(iagentAccount, owner)
                             }
 
                             entry<Screen.IagentStudio>(
@@ -867,7 +875,6 @@ sealed interface Screen : NavKey {
     @Serializable
     data object IagentLogin : Screen
 
-    // Kept for navigation stacks saved by versions that had a native checkout page.
     @Serializable
     data object IagentBilling : Screen
 
